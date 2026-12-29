@@ -3,7 +3,10 @@ import { POST as registerHandler } from '@/app/api/auth/register/route';
 import { POST as loginHandler } from '@/app/api/auth/login/route';
 import { GET as meHandler } from '@/app/api/auth/me/route';
 import { POST as logoutHandler } from '@/app/api/auth/logout/route';
-import { resetAuthMemoryStoreForTests } from '@/lib/auth/userStore';
+import { GET as providersHandler } from '@/app/api/auth/providers/route';
+import { GET as googleStartHandler } from '@/app/api/auth/google/route';
+import { GET as googleCallbackHandler } from '@/app/api/auth/google/callback/route';
+import { resetAuthMemoryStoreForTests, upsertOAuthUser } from '@/lib/auth/userStore';
 import { SESSION_COOKIE_NAME, verifySessionTokenEdge } from '@/lib/auth/session-edge';
 import { extractCookieValue } from '@/lib/auth/session';
 
@@ -132,5 +135,67 @@ describe('Polar Command Auth Security Layer', () => {
     const token = extractCookieValue(goodLogin.headers.get('set-cookie'), SESSION_COOKIE_NAME)!;
     const tampered = token.slice(0, -4) + 'AAAA';
     expect(await verifySessionTokenEdge(tampered)).toBeNull();
+  });
+
+  it('handles Google OAuth config detection, redirect URL, CSRF state validation, and OAuth user upsert', async () => {
+    const origId = process.env.GOOGLE_CLIENT_ID;
+    const origSecret = process.env.GOOGLE_CLIENT_SECRET;
+    try {
+      delete process.env.GOOGLE_CLIENT_ID;
+      delete process.env.GOOGLE_CLIENT_SECRET;
+
+      const unconfProviders = await (await providersHandler()).json();
+      expect(unconfProviders.google).toBe(false);
+
+      const fallbackRes = await googleStartHandler(
+        new Request('http://localhost:3000/api/auth/google?next=/energy')
+      );
+      expect(fallbackRes.status).toBe(307);
+      expect(fallbackRes.headers.get('location')).toContain('/login?error=google_not_configured');
+
+      process.env.GOOGLE_CLIENT_ID = 'test-client-id.apps.googleusercontent.com';
+      process.env.GOOGLE_CLIENT_SECRET = 'test-client-secret';
+
+      const confProviders = await (await providersHandler()).json();
+      expect(confProviders.google).toBe(true);
+
+      const startRes = await googleStartHandler(
+        new Request('http://localhost:3000/api/auth/google?next=/alerts')
+      );
+      expect(startRes.status).toBe(307);
+      const location = startRes.headers.get('location') || '';
+      expect(location).toContain('accounts.google.com/o/oauth2/v2/auth');
+      expect(location).toContain('client_id=test-client-id.apps.googleusercontent.com');
+      expect(startRes.headers.get('set-cookie')).toContain('polar_oauth_state=');
+
+      const badCb = await googleCallbackHandler(
+        new Request('http://localhost:3000/api/auth/google/callback?code=abc&state=wrong', {
+          headers: { Cookie: startRes.headers.get('set-cookie') || '' },
+        })
+      );
+      expect(badCb.status).toBe(307);
+      expect(badCb.headers.get('location')).toContain('error=google_invalid_state');
+
+      const created = await upsertOAuthUser({
+        name: 'Google Operator',
+        email: 'google.op@ncpor.gov.in',
+        provider: 'google',
+      });
+      expect(created.isNew).toBe(true);
+      expect(created.user.role).toBe('Station Engineer');
+
+      const returning = await upsertOAuthUser({
+        name: 'Google Operator',
+        email: 'google.op@ncpor.gov.in',
+        provider: 'google',
+      });
+      expect(returning.isNew).toBe(false);
+      expect(returning.user.id).toBe(created.user.id);
+    } finally {
+      if (origId === undefined) delete process.env.GOOGLE_CLIENT_ID;
+      else process.env.GOOGLE_CLIENT_ID = origId;
+      if (origSecret === undefined) delete process.env.GOOGLE_CLIENT_SECRET;
+      else process.env.GOOGLE_CLIENT_SECRET = origSecret;
+    }
   });
 });

@@ -504,16 +504,16 @@ export default function Navbar() {
             </select>
           </div>
 
-          {/* Sign Out */}
+          {/* Logout */}
           <button
             type="button"
             onClick={handleSignOut}
-            aria-label="Sign Out"
-            title="Sign out of Polar Command"
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/80 hover:bg-rose-50 border border-slate-300/80 hover:border-rose-300 text-[#36546D] hover:text-rose-700 text-xs font-mono font-bold shadow-xs transition-all"
+            aria-label="Logout"
+            title="Logout of Polar Command"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50/90 hover:bg-rose-600 border border-rose-200 hover:border-rose-700 text-rose-700 hover:text-white text-xs font-mono font-bold shadow-xs transition-all whitespace-nowrap"
           >
-            <LogOut className="w-3.5 h-3.5" />
-            <span className="hidden lg:inline">Sign Out</span>
+            <LogOut className="w-3.5 h-3.5 shrink-0" />
+            <span>Logout</span>
           </button>
         </div>
       </div>

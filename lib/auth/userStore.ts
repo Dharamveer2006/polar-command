@@ -206,6 +206,55 @@ export async function authenticateUser(
   return { ok: true, user: sanitizeUser(updated), storage: 'memory' };
 }
 
+export async function upsertOAuthUser(params: {
+  name: string;
+  email: string;
+  provider: 'google';
+  defaultRole?: UserRole;
+}): Promise<{ ok: true; user: User; storage: UserStorageBackend; isNew: boolean }> {
+  const email = normalizeEmail(params.email);
+  const now = new Date().toISOString();
+  const existing = await findUserByEmail(email);
+  const redis = getRedisClient();
+
+  if (existing) {
+    const updated: StoredUserRecord = {
+      ...existing,
+      name: existing.name || params.name.trim() || email.split('@')[0],
+      lastLogin: now,
+    };
+    if (redis) {
+      await redis.set(`${REDIS_USER_PREFIX}${email}`, JSON.stringify(updated));
+      return { ok: true, user: sanitizeUser(updated), storage: 'upstash-redis', isNew: false };
+    }
+    const mem = await ensureMemorySeeded();
+    mem.set(email, updated);
+    return { ok: true, user: sanitizeUser(updated), storage: 'memory', isNew: false };
+  }
+
+  // OAuth-only accounts receive an unusable random password hash so email/password login cannot hijack them
+  const randomSecret = `${Date.now()}-${Math.random().toString(36).slice(2)}-${params.provider}`;
+  const record: StoredUserRecord = {
+    id: `user-${params.provider}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    name: params.name.trim() || email.split('@')[0],
+    email,
+    role: params.defaultRole || 'Station Engineer',
+    lastLogin: now,
+    createdAt: now,
+    passwordHash: await hashPassword(randomSecret),
+  };
+
+  if (redis) {
+    await redis.set(`${REDIS_USER_PREFIX}${email}`, JSON.stringify(record));
+    await redis.sadd(REDIS_USER_INDEX, email);
+    return { ok: true, user: sanitizeUser(record), storage: 'upstash-redis', isNew: true };
+  }
+
+  const mem = await ensureMemorySeeded();
+  mem.set(email, record);
+  return { ok: true, user: sanitizeUser(record), storage: 'memory', isNew: true };
+}
+
 export function resetAuthMemoryStoreForTests(): void {
   globalForAuthStore.__polarUsersMemory = new Map<string, StoredUserRecord>();
   globalForAuthStore.__polarUsersSeeded = false;
