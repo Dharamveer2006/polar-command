@@ -38,7 +38,8 @@ import {
   SignalZero,
   Cpu,
   LogOut,
-  LayoutGrid
+  LayoutGrid,
+  MoreVertical
 } from 'lucide-react';
 import { ActiveScenarios, ConnectivityStatus } from '@/types';
 
@@ -63,19 +64,39 @@ export default function Navbar() {
   } = useStation();
 
   const [isDemoOpen, setIsDemoOpen] = useState(false);
+  const [isNavMenuOpen, setIsNavMenuOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const demoRef = useRef<HTMLDivElement>(null);
+  const navMenuRef = useRef<HTMLDivElement>(null);
 
-  // Close demo popover on outside click
+  // Close popovers on outside click or Escape key
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (demoRef.current && !demoRef.current.contains(event.target as Node)) {
         setIsDemoOpen(false);
       }
+      if (navMenuRef.current && !navMenuRef.current.contains(event.target as Node)) {
+        setIsNavMenuOpen(false);
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setIsDemoOpen(false);
+        setIsNavMenuOpen(false);
+      }
     }
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
+
+  // Close 3-dots nav menu on route change
+  useEffect(() => {
+    setIsNavMenuOpen(false);
+  }, [pathname]);
 
   const navLinks = [
     { href: '/dashboard', label: 'Home', icon: Compass },
@@ -190,48 +211,7 @@ export default function Navbar() {
         </div>
 
         {/* ============================================================== */}
-        {/* CENTER SECTION: Primary Desktop Navigation Links (>= 1536px)    */}
-        {/* ============================================================== */}
-        <nav className="hidden 2xl:flex items-center gap-1.5">
-          {navLinks.map((link) => {
-            const isActive = pathname === link.href;
-            const Icon = link.icon;
-            return (
-              <Link
-                key={link.href}
-                href={link.href}
-                className={`group px-3 py-1.5 rounded-xl text-xs font-semibold transition-all duration-200 flex items-center gap-2 relative ${
-                  isActive
-                    ? 'bg-gradient-to-r from-cyan-500/20 via-sky-500/15 to-blue-500/20 text-[#005B77] border border-cyan-400/60 shadow-xs font-bold'
-                    : 'text-[#36546D] hover:text-[#0F2740] hover:bg-white/90 hover:border-slate-300/80 border border-transparent hover:-translate-y-0.5 hover:shadow-xs'
-                }`}
-              >
-                <Icon className={`w-3.5 h-3.5 transition-transform duration-200 group-hover:scale-115 ${
-                  isActive ? 'text-[#007A9E]' : 'text-slate-400 group-hover:text-cyan-600'
-                }`} />
-                <span>{link.label}</span>
-                
-                {typeof link.badge === 'number' && link.badge > 0 && (
-                  <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-bold shadow-xs ${
-                    criticalCount > 0 
-                      ? 'bg-rose-600 text-white animate-pulse shadow-[0_0_10px_rgba(229,57,53,0.5)]' 
-                      : 'bg-amber-600 text-white'
-                  }`}>
-                    {link.badge}
-                  </span>
-                )}
-
-                {/* Subtle active tab under-glow dot */}
-                {isActive && (
-                  <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-3 h-0.5 rounded-full bg-cyan-500 shadow-[0_0_6px_#00b8e6]" />
-                )}
-              </Link>
-            );
-          })}
-        </nav>
-
-        {/* ============================================================== */}
-        {/* RIGHT SECTION: Mission Telemetry, Demo Trigger, RBAC Role       */}
+        {/* RIGHT SECTION: Mission Telemetry, Demo Trigger, RBAC, 3-Dots    */}
         {/* ============================================================== */}
         <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
           
@@ -519,47 +499,91 @@ export default function Navbar() {
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-600 disabled:opacity-60 border border-rose-200 hover:border-rose-600 text-rose-700 hover:text-white text-xs font-mono font-bold shadow-xs transition-all whitespace-nowrap shrink-0"
           >
             <LogOut className="w-3.5 h-3.5" />
-            <span>{isLoggingOut ? 'Logging out...' : 'Logout'}</span>
+            <span className="hidden sm:inline">{isLoggingOut ? 'Logging out...' : 'Logout'}</span>
           </button>
-        </div>
-      </div>
 
-      {/* Lightweight Secondary Navigation Bar for mobile / smaller screens (< 1536px) */}
-      <div className="2xl:hidden px-3 sm:px-4 py-1.5 flex items-center gap-1 overflow-x-auto border-t border-slate-200/80 scrollbar-none font-mono text-[11px] bg-white/40">
-        {navLinks.map((link) => {
-          const isActive = pathname === link.href;
-          const Icon = link.icon;
-          return (
-            <Link
-              key={link.href}
-              href={link.href}
-              className={`px-2.5 py-1 rounded-lg whitespace-nowrap transition-all duration-200 flex items-center gap-1.5 ${
-                isActive
-                  ? 'bg-gradient-to-r from-cyan-500/20 to-sky-500/20 text-[#005B77] border border-cyan-400/50 font-bold shadow-xs'
-                  : 'text-[#36546D] hover:text-[#0F2740] hover:bg-white/80'
+          {/* 3-Dots Navigation Menu */}
+          <div className="relative" ref={navMenuRef}>
+            <button
+              type="button"
+              onClick={() => setIsNavMenuOpen((prev) => !prev)}
+              aria-label="Open navigation menu"
+              aria-expanded={isNavMenuOpen}
+              aria-haspopup="menu"
+              title="All pages & navigation"
+              className={`relative p-2 rounded-xl border transition-all shadow-xs flex items-center justify-center ${
+                isNavMenuOpen
+                  ? 'bg-[#0F2740] text-white border-[#0F2740]'
+                  : 'bg-white/85 hover:bg-white text-[#0F2740] border-slate-300/80 hover:border-cyan-400'
               }`}
             >
-              <Icon className={`w-3 h-3 ${isActive ? 'text-[#007A9E]' : 'text-slate-400'}`} />
-              <span>{link.label}</span>
-              {typeof link.badge === 'number' && link.badge > 0 && (
-                <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-bold ${
-                  criticalCount > 0 ? 'bg-rose-600 text-white' : 'bg-amber-600 text-white'
-                }`}>
-                  {link.badge}
-                </span>
+              <MoreVertical className="w-4 h-4" />
+              {stationState.activeAlerts.length > 0 && !isNavMenuOpen && (
+                <span
+                  className={`absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${
+                    criticalCount > 0 ? 'bg-rose-600 animate-pulse' : 'bg-amber-500'
+                  }`}
+                />
               )}
-            </Link>
-          );
-        })}
-        <button
-          type="button"
-          onClick={handleSignOut}
-          disabled={isLoggingOut}
-          className="ml-auto px-2.5 py-1 rounded-lg whitespace-nowrap bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 font-bold flex items-center gap-1.5 transition-all shrink-0"
-        >
-          <LogOut className="w-3 h-3" />
-          <span>{isLoggingOut ? 'Logging out...' : 'Logout'}</span>
-        </button>
+            </button>
+
+            {isNavMenuOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 mt-2 w-64 rounded-2xl bg-white/95 backdrop-blur-xl border border-slate-200 shadow-2xl p-2 z-50 font-mono"
+              >
+                <div className="px-2.5 py-2 border-b border-slate-100 flex items-center justify-between mb-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#36546D]">
+                    Navigation Menu
+                  </span>
+                  <span className="text-[10px] font-bold text-[#007A9E] uppercase">
+                    {currentStationId}
+                  </span>
+                </div>
+
+                <div className="space-y-0.5 max-h-[70vh] overflow-y-auto">
+                  {navLinks.map((link) => {
+                    const isActive = pathname === link.href;
+                    const Icon = link.icon;
+                    return (
+                      <Link
+                        key={link.href}
+                        href={link.href}
+                        role="menuitem"
+                        onClick={() => setIsNavMenuOpen(false)}
+                        className={`w-full px-3 py-2 rounded-xl text-xs flex items-center justify-between gap-2 transition-all whitespace-nowrap ${
+                          isActive
+                            ? 'bg-cyan-50 text-[#005B77] border border-cyan-300/70 font-bold'
+                            : 'text-[#36546D] hover:text-[#0F2740] hover:bg-slate-100/90 border border-transparent'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5">
+                          <Icon
+                            className={`w-4 h-4 shrink-0 ${
+                              isActive ? 'text-[#007A9E]' : 'text-slate-400'
+                            }`}
+                          />
+                          <span>{link.label}</span>
+                        </span>
+                        {typeof link.badge === 'number' && link.badge > 0 && (
+                          <span
+                            className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold ${
+                              criticalCount > 0
+                                ? 'bg-rose-600 text-white'
+                                : 'bg-amber-600 text-white'
+                            }`}
+                          >
+                            {link.badge}
+                          </span>
+                        )}
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
     </header>
   );
