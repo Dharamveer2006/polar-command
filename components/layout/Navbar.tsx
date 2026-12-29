@@ -37,7 +37,8 @@ import {
   SignalLow,
   SignalZero,
   Cpu,
-  LogOut
+  LogOut,
+  LayoutGrid
 } from 'lucide-react';
 import { ActiveScenarios, ConnectivityStatus } from '@/types';
 
@@ -77,7 +78,8 @@ export default function Navbar() {
   }, []);
 
   const navLinks = [
-    { href: '/dashboard', label: 'Command', icon: Compass },
+    { href: '/dashboard', label: 'Home', icon: Compass },
+    { href: '/nav', label: 'Nav Hub', icon: LayoutGrid },
     { href: '/digital-twin', label: 'Spatial Twin', icon: Layers },
     { href: '/environment', label: 'Environment', icon: CloudSun },
     { href: '/energy', label: 'Energy', icon: Zap },

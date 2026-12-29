@@ -3,6 +3,7 @@ import { SESSION_COOKIE_NAME, verifySessionTokenEdge } from '@/lib/auth/session-
 
 const PROTECTED_PREFIXES = [
   '/dashboard',
+  '/nav',
   '/digital-twin',
   '/environment',
   '/energy',
@@ -44,6 +45,7 @@ export async function middleware(request: NextRequest) {
 export const config = {
   matcher: [
     '/dashboard/:path*',
+    '/nav/:path*',
     '/digital-twin/:path*',
     '/environment/:path*',
     '/energy/:path*',

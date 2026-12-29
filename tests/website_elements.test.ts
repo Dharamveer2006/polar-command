@@ -97,6 +97,7 @@ describe('Polar Command - Website Pages & Elements Integration Tests', () => {
   describe('1. Core Application Pages (HTTP 200 / Render checks)', () => {
     const pages = [
       { path: '/dashboard', label: 'Command Dashboard' },
+      { path: '/nav', label: 'Navigation Hub' },
       { path: '/digital-twin', label: 'Spatial Digital Twin' },
       { path: '/environment', label: 'Polar Weather Monitor' },
       { path: '/energy', label: 'Power & Microgrid' },
