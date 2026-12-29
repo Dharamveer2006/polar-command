@@ -12,6 +12,9 @@ import {
 
 export interface ProtocolConnectionOptions {
   host?: string;
+  baseUrl?: string;
+  apiKey?: string;
+  bypassSecret?: string;
   port?: number;
   serialPort?: string;
   baudRate?: number;
@@ -333,11 +336,72 @@ export class OpcUaProtocolAdapter extends BaseProtocolAdapter {
 
 /**
  * 8. HTTP/REST ADAPTER (Smart Edge Gateway Web API)
+ * Connects to Polar Command HTTPS ingestion/command endpoints when baseUrl or host is provided.
  */
 export class HttpRestProtocolAdapter extends BaseProtocolAdapter {
   readonly protocol: HardwareProtocol = 'HTTP/REST';
 
+  private resolveBaseUrl(): string | null {
+    const raw = this.options.baseUrl || this.options.host;
+    if (!raw) return null;
+    if (raw.startsWith('http://') || raw.startsWith('https://')) {
+      return raw.replace(/\/+$/, '');
+    }
+    const portSuffix = this.options.port ? `:${this.options.port}` : '';
+    return `https://${raw}${portSuffix}`.replace(/\/+$/, '');
+  }
+
+  private buildHeaders(): Record<string, string> {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (this.options.apiKey) {
+      headers['Authorization'] = `Bearer ${this.options.apiKey}`;
+    }
+    if (this.options.bypassSecret) {
+      headers['x-vercel-protection-bypass'] = this.options.bypassSecret;
+    }
+    return headers;
+  }
+
   async readTelemetry(device: SensorDevice, seqNum: number): Promise<TelemetryPacket> {
+    const baseUrl = this.resolveBaseUrl();
+    if (!baseUrl) {
+      return {
+        deviceId: device.deviceId,
+        assetId: device.assetId,
+        stationId: device.stationId,
+        timestamp: new Date().toISOString(),
+        metric: device.sensorType,
+        value: device.lastReading,
+        unit: device.unit,
+        quality: 'GOOD',
+        source: 'SIMULATED SENSOR',
+        sequenceNumber: seqNum
+      };
+    }
+
+    const res = await fetch(`${baseUrl}/api/stations/${device.stationId}/telemetry?limit=1`, {
+      method: 'GET',
+      headers: this.buildHeaders(),
+    });
+    if (!res.ok) {
+      return {
+        deviceId: device.deviceId,
+        assetId: device.assetId,
+        stationId: device.stationId,
+        timestamp: new Date().toISOString(),
+        metric: device.sensorType,
+        value: 0,
+        unit: device.unit,
+        quality: 'FAULT',
+        source: 'REAL SENSOR',
+        sequenceNumber: seqNum
+      };
+    }
+
+    const data = await res.json();
+    const livePacket = data?.latestByDevice?.[device.deviceId] as TelemetryPacket | undefined;
+    if (livePacket) return livePacket;
+
     return {
       deviceId: device.deviceId,
       assetId: device.assetId,
@@ -346,14 +410,79 @@ export class HttpRestProtocolAdapter extends BaseProtocolAdapter {
       metric: device.sensorType,
       value: device.lastReading,
       unit: device.unit,
-      quality: 'GOOD',
+      quality: 'UNCERTAIN',
       source: 'SIMULATED SENSOR',
       sequenceNumber: seqNum
     };
   }
 
   async dispatchCommand(command: CommandPacket): Promise<CommandPacket> {
-    return { ...command, status: 'EXECUTED' };
+    const baseUrl = this.resolveBaseUrl();
+    if (!baseUrl) {
+      return {
+        ...command,
+        status: 'EXECUTED',
+        acknowledgedAt: new Date().toISOString(),
+        executedAt: new Date().toISOString(),
+      };
+    }
+
+    const res = await fetch(`${baseUrl}/api/stations/${command.stationId}/commands`, {
+      method: 'POST',
+      headers: this.buildHeaders(),
+      body: JSON.stringify({
+        action: 'enqueue',
+        commandId: command.commandId,
+        deviceId: command.deviceId,
+        assetId: command.assetId,
+        command: command.command,
+        operator: command.operator,
+        operatorRole: command.operatorRole,
+        parameters: command.parameters,
+      }),
+    });
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      return {
+        ...command,
+        status: 'FAILED',
+        failureReason: `HTTP/REST command enqueue failed (${res.status}): ${errText || res.statusText}`,
+      };
+    }
+
+    const payload = await res.json();
+    return (payload?.command as CommandPacket) || { ...command, status: 'QUEUED' };
+  }
+
+  async testConnection(): Promise<{ ok: boolean; latencyMs: number; details: string }> {
+    const baseUrl = this.resolveBaseUrl();
+    if (!baseUrl) {
+      return {
+        ok: false,
+        latencyMs: 0,
+        details: 'HTTP/REST adapter not configured. Pass baseUrl or host in connect(options).',
+      };
+    }
+
+    const startedAt = Date.now();
+    try {
+      const res = await fetch(`${baseUrl}/api/stations`, { headers: this.buildHeaders() });
+      const latencyMs = Date.now() - startedAt;
+      return {
+        ok: res.ok,
+        latencyMs,
+        details: res.ok
+          ? `HTTP/REST endpoint ${baseUrl} reachable (${res.status}).`
+          : `HTTP/REST endpoint ${baseUrl} responded with ${res.status}.`,
+      };
+    } catch (err: any) {
+      return {
+        ok: false,
+        latencyMs: Date.now() - startedAt,
+        details: `HTTP/REST connection failed: ${err?.message || String(err)}`,
+      };
+    }
   }
 }
 

@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useStation } from '@/context/StationContext';
 import { 
   Compass, 
@@ -36,12 +36,14 @@ import {
   Signal,
   SignalLow,
   SignalZero,
-  Cpu
+  Cpu,
+  LogOut
 } from 'lucide-react';
 import { ActiveScenarios, ConnectivityStatus } from '@/types';
 
 export default function Navbar() {
   const pathname = usePathname();
+  const router = useRouter();
   const { 
     currentStationId, 
     setCurrentStationId, 
@@ -96,6 +98,19 @@ export default function Navbar() {
 
   const activeScenariosCount = Object.values(activeInjectedEvents).filter(Boolean).length;
   const healthValue = derived?.overallHealthScore ?? stationState.healthScore.overall;
+
+  if (pathname === '/login') {
+    return null;
+  }
+
+  async function handleSignOut() {
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+    } finally {
+      router.push('/login');
+      router.refresh();
+    }
+  }
 
   return (
     <header className="sticky top-0 z-50 bg-[rgba(248,252,255,0.85)] dark:bg-[rgba(8,36,58,0.88)] backdrop-blur-xl border-b border-white/70 shadow-[0_4px_24px_rgba(8,36,58,0.06)] transition-all duration-300 text-[#0F2740]">
@@ -476,6 +491,11 @@ export default function Navbar() {
               }}
               className="bg-transparent text-[#0F2740] font-mono text-xs focus:outline-none cursor-pointer font-bold pr-1"
             >
+              {!allUsers.some(u => u.id === currentUser.id) && (
+                <option value={currentUser.id} className="bg-white text-[#0F2740]">
+                  {currentUser.role} ({currentUser.name})
+                </option>
+              )}
               {allUsers.map(user => (
                 <option key={user.id} value={user.id} className="bg-white text-[#0F2740]">
                   {user.role}
@@ -483,6 +503,18 @@ export default function Navbar() {
               ))}
             </select>
           </div>
+
+          {/* Sign Out */}
+          <button
+            type="button"
+            onClick={handleSignOut}
+            aria-label="Sign Out"
+            title="Sign out of Polar Command"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/80 hover:bg-rose-50 border border-slate-300/80 hover:border-rose-300 text-[#36546D] hover:text-rose-700 text-xs font-mono font-bold shadow-xs transition-all"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span className="hidden lg:inline">Sign Out</span>
+          </button>
         </div>
       </div>
 

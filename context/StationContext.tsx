@@ -258,6 +258,25 @@ export function StationProvider({ children }: { children: React.ReactNode }) {
     ]);
   }, [currentUser]);
 
+  // Hydrate authenticated operator session from /api/auth/me (safe no-op on static builds)
+  useEffect(() => {
+    let active = true;
+    fetch('/api/auth/me', { cache: 'no-store' })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = await res.json();
+        if (active && data?.authenticated && data?.user) {
+          setCurrentUser(data.user);
+        }
+      })
+      .catch(() => {
+        // Offline or static GitHub Pages build
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   // Real-Time Polar Weather Engine
   const [liveWeather, setLiveWeather] = useState<Record<StationId, EnvironmentTelemetry>>(BASELINE_STATION_WEATHER);
   const [activeSatelliteLayer, setActiveSatelliteLayer] = useState<SatelliteLayerId>('true-color');

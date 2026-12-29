@@ -1,149 +1,466 @@
 'use client';
 
-import React from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useStation } from '@/context/StationContext';
 import { ROLE_PERMISSIONS } from '@/lib/permissions';
-import { UserCheck, Shield, KeyRound, Clock, Activity, ArrowRight } from 'lucide-react';
+import { UserRole } from '@/types';
+import {
+  Shield,
+  Lock,
+  Mail,
+  UserPlus,
+  LogIn,
+  Eye,
+  EyeOff,
+  Compass,
+  AlertCircle,
+  CheckCircle2,
+  User as UserIcon,
+  ArrowRight,
+  LogOut,
+} from 'lucide-react';
 import Link from 'next/link';
 
-export default function LoginPage() {
-  const { currentUser, setCurrentUser, allUsers, auditLogs } = useStation();
+const ROLES: UserRole[] = [
+  'Station Engineer',
+  'NCPOR Operations',
+  'Logistics Officer',
+  'Leadership',
+];
+
+function sanitizeNextPath(raw: string | null): string {
+  if (!raw || !raw.startsWith('/') || raw.startsWith('//')) return '/dashboard';
+  return raw;
+}
+
+function LoginPortalContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const nextPath = sanitizeNextPath(searchParams.get('next'));
+  const { allUsers, setCurrentUser } = useStation();
+
+  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [role, setRole] = useState<UserRole>('Station Engineer');
+  const [showPassword, setShowPassword] = useState(false);
+
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [activeSession, setActiveSession] = useState<{
+    name: string;
+    email: string;
+    role: UserRole;
+  } | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    fetch('/api/auth/me', { cache: 'no-store' })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = await res.json();
+        if (mounted && data?.authenticated && data?.user) {
+          setActiveSession(data.user);
+        }
+      })
+      .catch(() => {
+        // Static export or offline mode — ignore safely
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setSuccess(null);
+
+    if (mode === 'register') {
+      if (name.trim().length < 2) {
+        setError('Full name must be at least 2 characters.');
+        return;
+      }
+      if (password.length < 8) {
+        setError('Password must be at least 8 characters long.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError('Passwords do not match.');
+        return;
+      }
+    }
+
+    setIsSubmitting(true);
+    try {
+      const endpoint = mode === 'login' ? '/api/auth/login' : '/api/auth/register';
+      const payload =
+        mode === 'login'
+          ? { email, password }
+          : { name: name.trim(), email, password, role };
+
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data?.error || 'Authentication failed. Please try again.');
+        return;
+      }
+
+      if (data?.user) {
+        setCurrentUser(data.user);
+        setActiveSession(data.user);
+      }
+
+      setSuccess(
+        mode === 'login'
+          ? 'Signed in successfully. Entering Polar Command...'
+          : 'Account registered and signed in. Entering Polar Command...'
+      );
+      router.push(nextPath);
+      router.refresh();
+    } catch {
+      setError('Unable to reach authentication server. Please check your connection.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  async function handleSignOut() {
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+    } finally {
+      setActiveSession(null);
+      setSuccess('You have been signed out.');
+      router.refresh();
+    }
+  }
+
+  function prefillDemoAccount(demoEmail: string) {
+    setMode('login');
+    setEmail(demoEmail);
+    setPassword('Polar@2026');
+    setError(null);
+    setSuccess(null);
+  }
 
   return (
-    <div className="max-w-6xl mx-auto p-6 space-y-6">
-      {/* Header Banner */}
-      <div className="polar-card p-6 rounded-xl relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-gradient-to-bl from-cyan-500/10 to-transparent pointer-events-none" />
+    <div className="min-h-[calc(100vh-6rem)] max-w-6xl mx-auto px-4 sm:px-6 py-8 flex flex-col justify-center gap-6">
+      {/* Top Brand Header */}
+      <div className="polar-card p-6 rounded-2xl relative overflow-hidden">
+        <div className="absolute top-0 right-0 w-96 h-96 bg-gradient-to-bl from-cyan-500/15 to-transparent pointer-events-none" />
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 mb-2">
-              <span className="px-2.5 py-0.5 rounded text-xs font-mono uppercase bg-cyan-500/15 text-cyan-800 border border-cyan-400/30 font-bold">
-                Authentication & Access Control
-              </span>
-              <span className="text-xs font-mono text-[#36546D]">NCPOR Unified Directory</span>
+          <div className="flex items-start gap-3">
+            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-cyan-500/20 to-blue-600/30 border border-cyan-400/50 flex items-center justify-center shrink-0">
+              <Compass className="w-5 h-5 text-[#007A9E]" />
             </div>
-            <h1 className="text-2xl font-bold tracking-tight text-[#0F2740]">POLAR COMMAND Role Gateway</h1>
-            <p className="text-sm text-[#36546D] mt-1 max-w-2xl font-medium">
-              Role-Based Access Control (RBAC) governing telemetry observation, critical equipment command overrides, requisition workflows, and incident reporting for Maitri and Bharati.
-            </p>
-          </div>
-          <Link
-            href="/dashboard"
-            className="px-4 py-2.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-white font-bold text-xs font-mono flex items-center gap-2 transition-all shadow-lg shadow-sky-500/20"
-          >
-            Enter Command Center <ArrowRight className="w-4 h-4" />
-          </Link>
-        </div>
-      </div>
-
-      {/* Demo Credentials & Role Switcher */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        {allUsers.map((user) => {
-          const isSelected = currentUser.id === user.id;
-          const permissions = ROLE_PERMISSIONS[user.role];
-
-          return (
-            <div
-              key={user.id}
-              onClick={() => setCurrentUser(user)}
-              className={`p-4 rounded-xl cursor-pointer transition-all border ${
-                isSelected
-                  ? 'polar-card-highlight border-cyan-400/60 ring-2 ring-cyan-500/30'
-                  : 'polar-card border-polar-border/40 hover:border-polar-border'
-              }`}
-            >
-              <div className="flex items-center justify-between mb-3">
-                <span className={`px-2 py-0.5 rounded text-[11px] font-mono font-bold ${
-                  isSelected ? 'bg-cyan-500/20 text-cyan-800 border border-cyan-400/40' : 'bg-slate-200 text-slate-700'
-                }`}>
-                  {user.role}
+            <div>
+              <div className="flex flex-wrap items-center gap-2 mb-1">
+                <span className="px-2 py-0.5 rounded text-[10px] font-mono uppercase bg-cyan-500/15 text-cyan-800 border border-cyan-400/30 font-bold">
+                  Security Layer • Auth Gateway
                 </span>
-                {isSelected && <Shield className="w-4 h-4 text-cyan-600" />}
+                <span className="text-[11px] font-mono text-[#36546D]">
+                  SIH26060 • NCPOR Polar Operations
+                </span>
               </div>
+              <h1 className="text-2xl font-bold tracking-tight text-[#0F2740]">
+                POLAR COMMAND Access Portal
+              </h1>
+              <p className="text-sm text-[#36546D] mt-1 max-w-2xl">
+                Sign in with your operator credentials or register a new station account to access Maitri &amp; Bharati telemetry, digital twins, and actuator controls.
+              </p>
+            </div>
+          </div>
 
-              <h3 className="font-semibold text-[#0F2740] text-sm">{user.name}</h3>
-              <p className="text-xs text-[#36546D] font-mono mt-0.5">{user.email}</p>
-
-              <div className="mt-4 pt-3 border-t border-slate-200/80 space-y-1.5 text-[11px] font-mono text-[#36546D]">
-                <div className="flex justify-between">
-                  <span>Dashboard:</span>
-                  <span className={permissions.canEditDashboard ? 'text-emerald-700 font-bold' : 'text-slate-500'}>
-                    {permissions.canEditDashboard ? 'Read/Write' : 'Read-Only'}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Acknowledge Alerts:</span>
-                  <span className={permissions.canAcknowledgeAlerts ? 'text-emerald-700 font-bold' : 'text-slate-400'}>
-                    {permissions.canAcknowledgeAlerts ? 'Full' : 'No'}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Requisitions:</span>
-                  <span className={permissions.canApproveRequisition ? 'text-emerald-700 font-bold' : permissions.canCreateRequisition ? 'text-sky-700 font-semibold' : 'text-slate-400'}>
-                    {permissions.canApproveRequisition ? 'Create + Approve' : permissions.canCreateRequisition ? 'Create Only' : 'None'}
-                  </span>
-                </div>
-              </div>
-
-              <button
-                className={`mt-4 w-full py-1.5 rounded text-xs font-mono font-medium transition-colors ${
-                  isSelected
-                    ? 'bg-cyan-500 text-white font-bold'
-                    : 'bg-slate-100 text-[#0F2740] hover:bg-slate-200 border border-slate-200'
-                }`}
+          {activeSession && (
+            <div className="flex items-center gap-2 shrink-0">
+              <Link
+                href={nextPath}
+                className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs font-mono flex items-center gap-2 transition-all shadow-md"
               >
-                {isSelected ? 'Active Session' : 'Switch to Profile'}
+                Continue as {activeSession.role} <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 border border-slate-200 hover:border-rose-200 font-bold text-xs font-mono flex items-center gap-1.5 transition-all"
+              >
+                <LogOut className="w-3.5 h-3.5" /> Sign Out
               </button>
             </div>
-          );
-        })}
+          )}
+        </div>
       </div>
 
-      {/* Audit Log / Session Activity Preview - Technical Dark Translucent Panel */}
-      <div className="polar-glass-dark p-5 rounded-xl space-y-3">
-        <div className="flex items-center justify-between border-b border-white/10 pb-3">
-          <div className="flex items-center gap-2">
-            <Activity className="w-4 h-4 text-polar-ice" />
-            <h2 className="text-sm font-bold text-white font-mono uppercase tracking-wider">
-              Operational Session Audit Trail
-            </h2>
+      {/* Main Split: Auth Form + Demo Credentials / Security Info */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left: Login / Register Form */}
+        <div className="lg:col-span-6 polar-card rounded-2xl p-6 space-y-5">
+          {/* Mode Tabs */}
+          <div className="grid grid-cols-2 p-1 bg-slate-100/90 border border-slate-200 rounded-xl font-mono text-xs">
+            <button
+              type="button"
+              onClick={() => {
+                setMode('login');
+                setError(null);
+                setSuccess(null);
+              }}
+              className={`py-2 rounded-lg font-bold flex items-center justify-center gap-1.5 transition-all ${
+                mode === 'login'
+                  ? 'bg-white text-[#005B77] shadow-sm border border-cyan-300/60'
+                  : 'text-slate-600 hover:text-[#0F2740]'
+              }`}
+            >
+              <LogIn className="w-3.5 h-3.5" /> Sign In
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode('register');
+                setError(null);
+                setSuccess(null);
+              }}
+              className={`py-2 rounded-lg font-bold flex items-center justify-center gap-1.5 transition-all ${
+                mode === 'register'
+                  ? 'bg-white text-[#005B77] shadow-sm border border-cyan-300/60'
+                  : 'text-slate-600 hover:text-[#0F2740]'
+              }`}
+            >
+              <UserPlus className="w-3.5 h-3.5" /> Register
+            </button>
           </div>
-          <span className="text-xs font-mono text-slate-400">
-            {auditLogs.length} events logged in current session
-          </span>
+
+          {error && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {success && (
+            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium flex items-start gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
+              <span>{success}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {mode === 'register' && (
+              <div className="space-y-1.5">
+                <label className="block text-xs font-mono font-bold text-[#0F2740] uppercase">
+                  Full Name
+                </label>
+                <div className="relative">
+                  <UserIcon className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    required
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="e.g. Aarav Kulkarni"
+                    autoComplete="name"
+                    className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white border border-slate-300 text-sm text-[#0F2740] focus:outline-none focus:ring-2 focus:ring-cyan-500/40 focus:border-cyan-500"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-mono font-bold text-[#0F2740] uppercase">
+                Email Address
+              </label>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="operator@ncpor.gov.in"
+                  autoComplete="email"
+                  className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white border border-slate-300 text-sm text-[#0F2740] focus:outline-none focus:ring-2 focus:ring-cyan-500/40 focus:border-cyan-500"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-mono font-bold text-[#0F2740] uppercase">
+                Password
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  minLength={mode === 'register' ? 8 : 1}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={mode === 'register' ? 'Minimum 8 characters' : 'Enter your password'}
+                  autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                  className="w-full pl-9 pr-10 py-2.5 rounded-xl bg-white border border-slate-300 text-sm text-[#0F2740] focus:outline-none focus:ring-2 focus:ring-cyan-500/40 focus:border-cyan-500"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            {mode === 'register' && (
+              <>
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-mono font-bold text-[#0F2740] uppercase">
+                    Confirm Password
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      minLength={8}
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Re-enter your password"
+                      autoComplete="new-password"
+                      className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white border border-slate-300 text-sm text-[#0F2740] focus:outline-none focus:ring-2 focus:ring-cyan-500/40 focus:border-cyan-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-mono font-bold text-[#0F2740] uppercase">
+                    Assigned Role (RBAC)
+                  </label>
+                  <select
+                    value={role}
+                    onChange={(e) => setRole(e.target.value as UserRole)}
+                    className="w-full px-3 py-2.5 rounded-xl bg-white border border-slate-300 text-sm text-[#0F2740] focus:outline-none focus:ring-2 focus:ring-cyan-500/40 focus:border-cyan-500"
+                  >
+                    {ROLES.map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            )}
+
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="w-full py-2.5 rounded-xl bg-gradient-to-r from-cyan-600 to-sky-600 hover:from-cyan-500 hover:to-sky-500 disabled:opacity-60 text-white font-bold text-sm font-mono flex items-center justify-center gap-2 transition-all shadow-lg shadow-sky-500/20"
+            >
+              {isSubmitting ? (
+                <span>Authenticating...</span>
+              ) : mode === 'login' ? (
+                <>
+                  <LogIn className="w-4 h-4" /> Sign In to Command Center
+                </>
+              ) : (
+                <>
+                  <UserPlus className="w-4 h-4" /> Create Account &amp; Enter
+                </>
+              )}
+            </button>
+          </form>
+
+          <p className="text-[11px] text-slate-500 font-mono text-center pt-1">
+            Protected by scrypt password hashing &amp; HMAC-SHA256 HttpOnly session cookies.
+          </p>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left font-mono text-xs">
-            <thead>
-              <tr className="text-slate-400 border-b border-white/5">
-                <th className="py-2">TIMESTAMP</th>
-                <th className="py-2">OPERATOR</th>
-                <th className="py-2">ACTION</th>
-                <th className="py-2">ENTITY</th>
-                <th className="py-2">DETAILS</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5 text-slate-300">
-              {auditLogs.slice(0, 5).map((log) => (
-                <tr key={log.id} className="hover:bg-white/5 transition-colors">
-                  <td className="py-2 text-slate-400 whitespace-nowrap">
-                    {new Date(log.timestamp).toLocaleTimeString()}
-                  </td>
-                  <td className="py-2 text-sky-300 font-semibold">{log.userName}</td>
-                  <td className="py-2">
-                    <span className="px-1.5 py-0.5 rounded bg-polar-800 border border-polar-border text-[11px]">
-                      {log.action}
-                    </span>
-                  </td>
-                  <td className="py-2 text-slate-400">{log.entityType}:{log.entityId}</td>
-                  <td className="py-2 text-slate-200">{log.details}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        {/* Right: Quick-Fill Demo Directory + Role Summary */}
+        <div className="lg:col-span-6 space-y-4">
+          <div className="polar-glass-dark p-5 rounded-2xl space-y-3">
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <div className="flex items-center gap-2">
+                <Shield className="w-4 h-4 text-cyan-400" />
+                <h2 className="text-xs font-bold text-white font-mono uppercase tracking-wider">
+                  Seeded Demo Operator Accounts
+                </h2>
+              </div>
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-200 border border-cyan-400/30">
+                Password: Polar@2026
+              </span>
+            </div>
+
+            <p className="text-xs text-slate-300">
+              Click any operator profile below to pre-fill the sign-in form, or switch to the <strong>Register</strong> tab to create your own account.
+            </p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              {allUsers.map((user) => {
+                const permissions = ROLE_PERMISSIONS[user.role];
+                return (
+                  <button
+                    key={user.id}
+                    type="button"
+                    onClick={() => prefillDemoAccount(user.email)}
+                    className="p-3.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-cyan-400/50 text-left transition-all"
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-500/20 text-cyan-200 border border-cyan-400/30">
+                        {user.role}
+                      </span>
+                    </div>
+                    <div className="text-sm font-semibold text-white">{user.name}</div>
+                    <div className="text-[11px] font-mono text-slate-300 truncate">{user.email}</div>
+                    <div className="mt-2 pt-2 border-t border-white/10 text-[10px] font-mono text-slate-400 flex justify-between">
+                      <span>{permissions.canEditDashboard ? 'Read/Write' : 'Read-Only'}</span>
+                      <span>
+                        {permissions.canApproveRequisition
+                          ? 'Approve Req'
+                          : permissions.canCreateRequisition
+                            ? 'Create Req'
+                            : 'View Only'}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="polar-card p-4 rounded-2xl text-xs text-[#36546D] space-y-1.5">
+            <div className="font-mono font-bold text-[#0F2740] uppercase text-[11px]">
+              Dual Security Architecture
+            </div>
+            <p>
+              <strong>Web Operators</strong> authenticate via email/password and an <code>HttpOnly</code> signed session cookie enforced by Next.js Edge Middleware.
+            </p>
+            <p>
+              <strong>Hardware Gateways</strong> authenticate separately via <code>HARDWARE_API_KEY</code> on <code>POST /api/stations/[id]/telemetry</code> and <code>/api/stations/[id]/commands</code>.
+            </p>
+          </div>
         </div>
       </div>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-[60vh] flex items-center justify-center font-mono text-xs text-[#36546D]">
+          Loading authentication gateway...
+        </div>
+      }
+    >
+      <LoginPortalContent />
+    </Suspense>
   );
 }

@@ -4,6 +4,7 @@
 import { 
   CommandPacket, 
   HardwareCommandType, 
+  HardwareProtocol,
   CommandStatus 
 } from './types';
 import { StationId, User } from '@/types';
@@ -54,8 +55,17 @@ export class HardwareCommandDispatcher {
     command: HardwareCommandType;
     currentUser: User;
     forceActuatorFailure?: boolean;
+    protocol?: HardwareProtocol;
   }): Promise<CommandExecutionResult> {
-    const { stationId, deviceId, assetId, command, currentUser, forceActuatorFailure } = params;
+    const {
+      stationId,
+      deviceId,
+      assetId,
+      command,
+      currentUser,
+      forceActuatorFailure,
+      protocol = 'SIMULATED',
+    } = params;
 
     // 1. RBAC authorization check
     // Operator commands require Station Engineer or NCPOR Operations (canEditDashboard)
@@ -95,8 +105,8 @@ export class HardwareCommandDispatcher {
       status: 'QUEUED'
     };
 
-    // 3. Dispatch through Protocol Adapter
-    const adapter = ProtocolAdapterRegistry.getAdapter('SIMULATED');
+    // 3. Dispatch through selected Protocol Adapter (defaults to SIMULATED)
+    const adapter = ProtocolAdapterRegistry.getAdapter(protocol);
     const resultPacket = await adapter.dispatchCommand(packet);
 
     this.commandHistory.unshift(resultPacket);
