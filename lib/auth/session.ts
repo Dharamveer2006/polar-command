@@ -71,5 +71,6 @@ export function clearSessionCookie(response: NextResponse): void {
     secure: isSecure,
     path: '/',
     maxAge: 0,
+    expires: new Date(0),
   });
 }

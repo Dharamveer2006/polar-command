@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { useStation } from '@/context/StationContext';
 import { 
   Compass, 
@@ -43,7 +43,6 @@ import { ActiveScenarios, ConnectivityStatus } from '@/types';
 
 export default function Navbar() {
   const pathname = usePathname();
-  const router = useRouter();
   const { 
     currentStationId, 
     setCurrentStationId, 
@@ -63,6 +62,7 @@ export default function Navbar() {
   } = useStation();
 
   const [isDemoOpen, setIsDemoOpen] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const demoRef = useRef<HTMLDivElement>(null);
 
   // Close demo popover on outside click
@@ -104,11 +104,14 @@ export default function Navbar() {
   }
 
   async function handleSignOut() {
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
     try {
-      await fetch('/api/auth/logout', { method: 'POST' });
+      await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+    } catch {
+      // Proceed to login screen even if network call fails
     } finally {
-      router.push('/login');
-      router.refresh();
+      window.location.assign('/login');
     }
   }
 
@@ -504,16 +507,17 @@ export default function Navbar() {
             </select>
           </div>
 
-          {/* Logout */}
+          {/* Logout Button */}
           <button
             type="button"
             onClick={handleSignOut}
+            disabled={isLoggingOut}
             aria-label="Logout"
             title="Logout of Polar Command"
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50/90 hover:bg-rose-600 border border-rose-200 hover:border-rose-700 text-rose-700 hover:text-white text-xs font-mono font-bold shadow-xs transition-all whitespace-nowrap"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-600 disabled:opacity-60 border border-rose-200 hover:border-rose-600 text-rose-700 hover:text-white text-xs font-mono font-bold shadow-xs transition-all whitespace-nowrap shrink-0"
           >
-            <LogOut className="w-3.5 h-3.5 shrink-0" />
-            <span>Logout</span>
+            <LogOut className="w-3.5 h-3.5" />
+            <span>{isLoggingOut ? 'Logging out...' : 'Logout'}</span>
           </button>
         </div>
       </div>
@@ -545,6 +549,15 @@ export default function Navbar() {
             </Link>
           );
         })}
+        <button
+          type="button"
+          onClick={handleSignOut}
+          disabled={isLoggingOut}
+          className="ml-auto px-2.5 py-1 rounded-lg whitespace-nowrap bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 font-bold flex items-center gap-1.5 transition-all shrink-0"
+        >
+          <LogOut className="w-3 h-3" />
+          <span>{isLoggingOut ? 'Logging out...' : 'Logout'}</span>
+        </button>
       </div>
     </header>
   );
